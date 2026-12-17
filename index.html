@@ -431,35 +431,57 @@ function expenseRows(m){return [...allCategories.map(([k,label])=>[k,label]),['o
 function adviceModel(m,id){
  const a=calc(m.actual),p=calc(m.plan),rows=expenseRows(m),hasActual=m.closed||a.inc>0||a.out>0||a.saved>0,hasPlan=Object.values(m.plan).some(v=>num(v)>0),previous=pendingBefore(id),withdraw=sumPair(m.withdraw),margin=round(a.free+withdraw-previous);
  const lookup=k=>rows.find(r=>r.k===k),history=timeline().filter(t=>t.id<id&&t.m.closed).slice(-3),avg=fn=>history.length?round(history.reduce((s,t)=>s+fn(t.m),0)/history.length):null;
- let cut=0,balance=margin,actions=[];
- const instructions={leisure:'Adie compras não essenciais e estabeleça o teto para o próximo mês.',bills:'Compare cobranças e planos. Não atrase contas.',food:'Planeje as compras com lista; preserve a alimentação necessária.',transport:'Organize trajetos, preservando os deslocamentos necessários.',family:'Adie apenas compras não urgentes. Preserve necessidades da família.',work:'Compare preços e inclua os custos no orçamento do serviço.'};
- if(hasActual)for(const r of rows.filter(r=>instructions[r.k]&&r.plan>0&&r.real>r.plan).sort((x,y)=>(y.real-y.plan)-(x.real-x.plan))){const saving=round(r.real-r.plan);cut=round(cut+saving);balance=round(balance+saving);actions.push({...r,saving,balance,instruction:instructions[r.k]});}
- const deficit=round(Math.max(0,-balance)),jobs=num(m.actual.jobs),work=lookup('work').real,days=Math.min(MAX_WORK_DAYS,Math.floor(num(m.actualWorkDays))),net=days>0?(jobs-work)/days:null;
- let incomeAction=null;if(hasActual&&deficit>0){const available=Math.max(0,MAX_WORK_DAYS-days),required=net!==null&&net>0?Math.ceil(deficit/net):null,possible=required===null?null:Math.min(required,available);incomeAction={deficit,days,available,net,possible,left:possible===null?null:round(Math.max(0,deficit-possible*net))};}
- const next=state.years[Math.floor((id+1)/12)]?.months?.[(id+1)%12],hasNext=next&&Object.values(next.plan).some(v=>num(v)>0),ref=hasNext?next.plan:hasPlan?m.plan:m.closed?m.actual:null;
- let future=null;if(ref){const c=calc(ref),need=round(Math.max(0,c.out+c.saved-num(ref.salary)-num(ref.legacyIncome))),plannedDays=Math.min(MAX_WORK_DAYS,Math.floor(num(hasNext?next.workDays:m.workDays)))||MAX_WORK_DAYS;future={label:hasNext?'Meta do próximo mês':hasPlan?'Meta deste mês como referência':'Repetindo o mês fechado',inc:c.inc,out:c.out,saved:c.saved,free:c.free,need,days:plannedDays,daily:Math.ceil(need/plannedDays*100)/100};}
- return {a,p,rows,hasActual,hasPlan,previous,withdraw,margin,actions,cut,balance,deficit,incomeAction,future,historyCount:history.length,historyIncome:avg(z=>calc(z.actual).inc),historyOut:avg(z=>calc(z.actual).out),historyNet:avg(z=>calc(z.actual).net),other:round(lookup('otherCash').real+lookup('legacyFixed').real+lookup('legacyBasic').real)};
+ const next=state.years[Math.floor((id+1)/12)]?.months?.[(id+1)%12],hasNext=!!(next&&Object.values(next.plan).some(v=>num(v)>0));
+ const targetMonth=hasNext?next:hasPlan?m:null,ref=targetMonth?.plan||(m.closed?m.actual:null);
+ const targetRows=targetMonth?rows.map(r=>({...r,target:categoryAmount(targetMonth,'plan',r.k)})):rows.map(r=>({...r,target:0}));
+ // A category total alone cannot establish which purchases are optional or recurring.
+ const reviews=targetMonth&&hasActual?targetRows.filter(r=>r.real>r.target&&r.target>0&&r.k!=='otherCash'&&!r.k.startsWith('legacy')).map(r=>({...r,excess:round(r.real-r.target)})):[];
+ const other=round(lookup('otherCash').real+lookup('legacyFixed').real+lookup('legacyBasic').real);
+ let future=null;
+ if(ref){
+  const c=calc(ref),fixedIncome=round(num(ref.salary)+num(ref.legacyIncome)),carry=m.closed?round(Math.max(0,-margin)):previous;
+  const need=round(Math.max(0,c.out+c.saved+carry-fixedIncome)),days=Math.min(MAX_WORK_DAYS,Math.floor(num(targetMonth?.workDays||m.workDays)));
+  const plannedJobs=num(ref.jobs),free=round(c.free-carry),gap=round(Math.max(0,-free));
+  const rate=m.closed&&num(m.actualWorkDays)>0?round(num(m.actual.jobs)/num(m.actualWorkDays)):null;
+  future={label:hasNext?'Meta do próximo mês':hasPlan?'Meta deste mês':'Repetindo o mês fechado',inc:c.inc,out:c.out,saved:c.saved,free,need,days,daily:days?Math.ceil(need/days*100)/100:null,carry,gap,plannedJobs,fixedIncome,rate};
+ }
+ return {a,p,rows,hasActual,hasPlan,hasNext,previous,withdraw,margin,reviews,other,future,historyCount:history.length,historyIncome:avg(z=>calc(z.actual).inc),historyOut:avg(z=>calc(z.actual).out),historyNet:avg(z=>calc(z.actual).net)};
 }
 function renderAdvice(){
  const host=$('adviceHost');if(!host)return;const m=activeMonth(),v=adviceModel(m,currentIndex());host.replaceChildren();
  const el=(tag,txt,cls)=>{const d=document.createElement(tag);if(txt!==undefined)d.textContent=txt;if(cls)d.className=cls;return d;};
  const metric=(label,val,cls)=>{const d=el('div',undefined,'advice-balance');d.append(el('span',label),el('strong',val,cls));return d;};
- if(!v.hasActual){host.append(el('p','Ainda não há valores realizados neste mês.'),button('Preencher mês','primary',()=>showView('month')));}
- else{
- const card=metric(m.closed?'Resultado antes de transferir a sobra':'Saldo dos valores lançados',money(v.margin),v.margin<0?'neg':'pos');card.append(el('p','Recebi '+money(v.a.inc)+' · Gastei '+money(v.a.out)+' · Guardei '+money(v.a.saved)),el('p','Cartão '+money(m.actual.card)+' + fora do cartão '+money(outsideCard(m.actual))+(v.previous?' · Falta anterior '+money(v.previous):'')+(v.withdraw?' · Retirada '+money(v.withdraw):'')));host.append(card);
- if(!m.closed)host.append(el('p','Mês em aberto: ainda pode faltar lançar receitas e contas. Este é o saldo registrado, não uma previsão.','small'));
- const d=el('details',undefined,'advice-more');d.append(el('summary','Conferir valores por categoria'));const table=el('table',undefined,'advice-source');const tr=el('tr');for(const t of ['Categoria','Cartão','Fora','Total','Meta'])tr.append(el('th',t));table.append(tr);for(const r of v.rows.filter(r=>r.real>0||r.plan>0)){const row=el('tr');for(const t of [r.label,money(r.card),money(r.cash),money(r.real),r.plan>0?money(r.plan):'—'])row.append(el('td',t));table.append(row);}const total=el('tr');for(const t of ['Total',money(m.actual.card),money(outsideCard(m.actual)),money(v.a.out),v.hasPlan?money(v.p.out):'—'])total.append(el('th',t));table.append(total);d.append(table);host.append(d);
- host.append(el('h3','Ajustes para o próximo mês'));
  let n=0;function step(title,value,detail){const d=el('article',undefined,'advice-step'),body=el('div');body.append(el('h4',title));if(value)body.append(el('div',value,'advice-target'));body.append(el('p',detail));d.append(el('span',String(++n),'advice-number'),body);host.append(d);}
- if(v.other>0)step('📦 Identificar outros gastos',money(v.other),'Valor lançado em Outros ou categorias antigas. Confira a origem antes de sugerir cortes.');
- for(const a of v.actions)step((categoryIcons[a.k]||'')+' '+a.label,money(a.real)+' → '+money(a.plan),'Cartão '+money(a.card)+' + fora '+money(a.cash)+'. '+a.instruction+' Redução possível: '+money(a.saving)+'. '+(a.balance<0?'Ainda faltariam '+money(-a.balance):'Saldo simulado: '+money(a.balance))+'.');
- if(v.cut>0){host.append(metric('Economia simulada se voltar às metas',money(v.cut),'pos'));host.append(el('p','Não reduz despesas já realizadas. Simula repetir o orçamento lançado com novos limites.','small'));}
- if(v.incomeAction){const x=v.incomeAction;let t='Falta '+money(x.deficit)+' na simulação depois dos cortes. ';if(!m.closed)t+='Confirme receitas ainda não recebidas e contas que faltam. ';if(x.possible!==null&&x.net>0)t+='Pelos valores registrados, a obra rende '+money(x.net)+'/dia após custos registrados. '+x.possible+' dia(s) a mais, até o máximo de 20'+(x.left>0?', ainda deixariam '+money(x.left)+' faltando.':', poderiam cobrir a diferença.')+' Confirme custos e disponibilidade.';else t+='Informe dias e custos das obras para estimar renda extra.';step('🛠️ Completar a renda',money(x.deficit),t);}
- const loans=v.rows.find(r=>r.k==='loans');if(v.deficit>0&&loans.real>0)step('💰 Alternativa: renegociar empréstimos',money(loans.real)+'/mês','Parcelas registradas. Peça saldo de quitação, CET e prazo. '+(v.deficit<loans.real?'Para cobrir a falta só com parcelas, teria de baixar para '+money(round(loans.real-v.deficit))+'. Compare custo total; não é desconto garantido.':'Mesmo eliminar todas as parcelas não garante resolver a falta. Não presuma desconto.'));
- if(!v.actions.length&&!v.incomeAction)host.append(el('p',v.hasPlan?'Nenhum gasto ajustável lançado acima de uma meta positiva.':'Informe metas para identificar quanto reduzir em cada categoria.','small'));
- if(v.balance>0)host.append(metric('Sobra simulada além do que já guardou',money(v.balance),'pos'));
+ if(v.hasActual){
+  const card=metric(m.closed?'Resultado do mês antes da transferência':'Saldo registrado até agora',money(v.margin),v.margin<0?'neg':'pos');
+  card.append(el('p','Recebi '+money(v.a.inc)+' · Gastei '+money(v.a.out)+' · Guardei '+money(v.a.saved)),el('p','Cartão '+money(m.actual.card)+' + fora '+money(outsideCard(m.actual))+(v.previous?' · Falta anterior '+money(v.previous):'')+(v.withdraw?' · Retirada '+money(v.withdraw):'')));host.append(card);
+  if(!m.closed)host.append(el('p','Mês aberto: o saldo não inclui receitas ou despesas ainda não lançadas. Não é uma previsão de fechamento.','small'));
+  const d=el('details',undefined,'advice-more');d.append(el('summary','Conferir valores por categoria'));const table=el('table',undefined,'advice-source');const tr=el('tr');for(const t of ['Categoria','Cartão','Fora','Total','Meta do mês'])tr.append(el('th',t));table.append(tr);
+  for(const r of v.rows.filter(r=>r.real>0||r.plan>0)){const row=el('tr');for(const t of [r.label,money(r.card),money(r.cash),money(r.real),r.plan>0?money(r.plan):'—'])row.append(el('td',t));table.append(row);}
+  const total=el('tr');for(const t of ['Total',money(m.actual.card),money(outsideCard(m.actual)),money(v.a.out),v.hasPlan?money(v.p.out):'—'])total.append(el('th',t));table.append(total);d.append(table);host.append(d);
+ }else host.append(el('p','Nenhum valor realizado neste mês. A análise abaixo usa somente metas preenchidas.','small'),button('Preencher mês','primary',()=>showView('month')));
+ host.append(el('h3','O que ajustar primeiro'));
+ if(v.hasActual&&!m.closed&&v.margin<0)step('Conferir lançamentos pendentes',money(-v.margin),'Este é o saldo negativo dos lançamentos, não uma dívida confirmada. Confira recebimentos e contas restantes antes de decidir.');
+ if(v.other>0)step('📦 Classificar gastos sem identificação',money(v.other),'Separe Outros e categorias antigas pelo motivo da despesa. Não considere esse valor como economia.');
+ const f=v.future;
+ if(!f){step('Definir orçamento','', 'Preencha receitas, despesas e reserva nas Metas. Sem isso, não há base para recomendar valores de redução.');host.append(button('Abrir metas','primary',()=>showView('goals')));}
+ else{
+  if(f.gap>0)step('Equilibrar o orçamento planejado',money(f.gap),'Com as receitas, despesas, reserva e pendências consideradas, faltam '+money(f.gap)+'. Este é o valor a resolver com renda confirmada ou redução de gastos realmente evitáveis.');
+  const leisure=v.reviews.find(r=>r.k==='leisure');
+  if(leisure)step('🎉 Revisar lazer e desejos',money(leisure.real)+' → '+money(leisure.target),'Diferença de '+money(leisure.excess)+' frente à '+(v.hasNext?'meta do próximo mês':'meta do mês')+'. Confira quais compras são opcionais e se voltarão a ocorrer. Não conte essa diferença como economia garantida.');
+  const protectedRows=v.reviews.filter(r=>r.k!=='leisure').sort((a,b)=>b.excess-a.excess);
+  const details={housing:'Confira aluguel, condomínio e reajustes; preserve a moradia.',vehicle:'Separe parcela, seguro e manutenção; confirme quais valores se repetem.',bills:'Confira cobranças, contratos e reajustes; só reduza após confirmar alternativa.',food:'Confira compras pontuais e alimentação necessária.',transport:'Confira deslocamentos necessários e gastos pontuais.',health:'Preserve tratamento, medicamentos e atendimento.',family:'Separe compromissos necessários e compras pontuais.',work:'Confira custos por serviço e se foram cobertos pelo preço cobrado.',loans:'Confira parcelas contratadas, saldo devedor e CET; não presuma desconto.'};
+  for(const r of protectedRows)step((categoryIcons[r.k]||'')+' Conferir '+r.label.toLowerCase(),money(r.real)+' vs. '+money(r.target),'Diferença de '+money(r.excess)+'. '+(details[r.k]||'Confira a composição.')+' A diferença não é um corte recomendado.');
+  if(f.gap>0&&f.plannedJobs<f.need){
+   const additional=round(f.need-f.plannedJobs);
+   step('🛠️ Conferir renda de serviços',money(additional)+' a mais','O orçamento exige '+money(f.need)+' de empreitadas no total, contra '+money(f.plannedJobs)+' previstos. '+(f.days?'Com '+f.days+' dias previstos, a receita bruta necessária é '+money(f.daily)+'/dia. ':'Informe os dias de trabalho previstos (máximo 20). ')+'Confirme serviços disponíveis e custos adicionais antes de alterar a meta.');
+  }
+  if(f.gap===0&&!v.reviews.length&&!v.other)host.append(el('p','O cenário informado está equilibrado. Não há base para recomendar cortes adicionais.','small'));
+  host.append(el('h3','Projeção do orçamento'));
+  const card=metric(f.label,money(f.free),f.free<0?'neg':'pos');
+  card.append(el('p','Receitas '+money(f.inc)+' · Gastos '+money(f.out)+' · Reserva '+money(f.saved)+(f.carry?' · Pendência confirmada '+money(f.carry):'')),el('p','Receita bruta de empreitadas necessária: '+money(f.need)+(f.days?' em '+f.days+' dias · '+money(f.daily)+'/dia':' · dias ainda não informados')));
+  host.append(card,el('p','Simulação com os valores informados. Nenhuma redução hipotética foi abatida e não foram presumidos dias extras ou novos serviços.','small'));
  }
- if(v.future){host.append(el('h3','Projeção separada'));const c=metric(v.future.label,money(v.future.free),v.future.free<0?'neg':'pos');c.append(el('p','Receitas '+money(v.future.inc)+' · Gastos '+money(v.future.out)+' · Meta de guardar '+money(v.future.saved)),el('p','Empreitadas necessárias: '+money(v.future.need)+' em '+v.future.days+' dias · '+money(v.future.daily)+'/dia'));host.append(c);host.append(el('p','Cenário mensal independente, sem misturar realizado e meta. Não inclui pendências futuras; confirme serviços e contas.','small'));}
  if(v.historyCount){const c=metric('Média dos '+v.historyCount+' meses fechados anteriores',money(v.historyNet),v.historyNet<0?'neg':'pos');c.append(el('p','Receitas '+money(v.historyIncome)+' · Despesas '+money(v.historyOut)+' · Saldo antes de guardar'));host.append(c);}
 }
 function showView(view,scroll=true){currentView=view;const map={month:['monthPanel'],goals:['goalsPanel'],advice:['advicePanel'],year:['yearPanel','annualPanel'],work:['workPanel'],pots:['potsPanel'],settings:['settings','footer','rules']};const active=map[view]||map.month;for(const id of Object.values(map).flat())$(id).hidden=!active.includes(id);for(const b of document.querySelectorAll('nav.bottom button')){const on=b.dataset.view===(view==='analysis'?'month':view);b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}if(view==='work')renderWork();if(view==='advice')renderAdvice();if(view==='month')renderFields();if(view==='goals')renderGoalFields();if(scroll)window.scrollTo({top:0,behavior:'instant'});}
