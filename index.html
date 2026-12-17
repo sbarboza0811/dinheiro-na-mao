@@ -189,6 +189,50 @@ header{padding:14px 14px 17px}header h1{font-size:22px}header .tools{display:fle
 <nav class="bottom" aria-label="Menu principal"><button type="button" data-view="month" class="active" aria-current="page"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3m3 0h3"/></svg>Mês</button><button type="button" data-view="card"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 10h18m-6 4h6m-6 0v3"/></svg>Cartão</button><button type="button" data-view="work"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 12h18m-11 0v2h4v-2"/></svg>Trabalho</button><button type="button" data-view="pots"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="14" rx="3"/><path d="M8 7V4h8v3m-4 4v6m-3-3h6"/></svg>Guardado</button><button type="button" data-view="year"><svg viewBox="0 0 24 24"><path d="M3 3v18h18M8 16v-5m5 5V7m5 9v-9"/></svg>Ano</button></nav>
 <script>
 'use strict';
+// Compare the published HTML itself, not a manually maintained version number.
+function appSignature(doc){return JSON.stringify([
+  Array.from(doc.head.children,el=>el.outerHTML),
+  Array.from(doc.body.children,el=>el.outerHTML)
+]);}
+const APP_SIGNATURE=appSignature(document);
+const UPDATE_SESSION='dinheiro-na-mao-update-view';
+let currentView='month',checkingUpdate=false,lastUpdateCheck=0;
+function isEditing(){const el=document.activeElement;return !!(el&&(el.matches('input,textarea,select,[contenteditable="true"]')||el.isContentEditable));}
+function updateAllowed(){return !document.hidden&&!isEditing()&&saveOK&&!(document.getElementById('file')?.files?.length);}
+async function checkAppUpdate(){
+  if(checkingUpdate||!updateAllowed()||!navigator.onLine||Date.now()-lastUpdateCheck<10000)return;
+  checkingUpdate=true;lastUpdateCheck=Date.now();
+  try{
+    const url=new URL(location.href);url.hash='';url.searchParams.set('_app',String(Date.now()));
+    const response=await fetch(url.href,{cache:'no-store',credentials:'same-origin'});
+    if(!response.ok)return;
+    const doc=new DOMParser().parseFromString(await response.text(),'text/html');
+    if(doc.title!=='Dinheiro na Mão'||!doc.getElementById('monthPanel')||!doc.querySelector('script')||appSignature(doc)===APP_SIGNATURE)return;
+    if(!updateAllowed())return;
+    save();if(!saveOK)return;
+    try{
+      const old=JSON.parse(sessionStorage.getItem(UPDATE_SESSION)||'null');
+      if(old&&Date.now()-old.at<45000)return;
+      sessionStorage.setItem(UPDATE_SESSION,JSON.stringify({year:state.year,month:selected,view:currentView,at:Date.now()}));
+    }catch{}
+    location.replace(url.href);
+  }catch{}finally{checkingUpdate=false;}
+}
+function restoreUpdateView(){
+  try{const data=JSON.parse(sessionStorage.getItem(UPDATE_SESSION)||'null');
+    if(data&&Date.now()-data.at<120000&&data.year===state.year&&Number.isInteger(data.month)&&data.month>=0&&data.month<12){
+      selected=data.month;return ['month','card','work','pots','year','settings'].includes(data.view)?data.view:'month';
+    }
+  }catch{}return 'month';
+}
+function startAutoUpdate(){
+  setTimeout(checkAppUpdate,1500);
+  setInterval(checkAppUpdate,60000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkAppUpdate();});
+  window.addEventListener('online',checkAppUpdate);
+  window.addEventListener('pageshow',checkAppUpdate);
+  document.addEventListener('focusout',()=>setTimeout(checkAppUpdate,300));
+}
 const KEY='dinheiro-na-mao-v1';
 const names=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const short=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
@@ -242,7 +286,7 @@ function renderWork(){$('workMonth').value=String(selected);const d=dailyTool();
 function updateDaily(){if(!$('dailyTool'))return;const m=activeMonth(),v=dailyEstimate(m,currentIndex());$('dailyBudget').textContent=money(v.budget);$('dailySalary').textContent=money(v.salary);$('dailyNeed').textContent=money(v.need);$('dailyMin').textContent=v.min===null?'Informe os dias':money(v.min);$('dailySummary').textContent=v.min===null?'Calcular':money(v.min)+'/dia';$('dailyProjected').textContent=money(v.projected);styleValue($('dailyBalance'),v.balance);$('dailyBalanceLabel').textContent=v.balance<0?'Falta prevista':'Sobra prevista';const hint=$('dailyHint');hint.className='hint '+(!v.days||!v.rate?'':v.balance<0?'bad':'good');hint.textContent=!v.days||!v.rate?'Preencha a diária e os dias pagos.':v.balance>=0?'A diária informada cobre a meta do mês.':v.daysNeeded>new Date(state.year,selected+1,0).getDate()?'A diária é insuficiente mesmo trabalhando todos os dias do mês.':v.daysNeeded!==null?'Para atingir a meta nessa diária: '+v.daysNeeded+' dias pagos.':'Aumente a diária ou reduza os gastos.';$('dailyApply').disabled=m.closed||!v.days||!v.rate;}
 function renderFields(){let m=activeMonth(),area=$('fields');area.replaceChildren();const groups=[['in','💵 Recebi',['salary','jobs']],['save','1. 🐷 Guardar primeiro',['investment']],['card','2. 💳 Cartão',['card']],['home','3. 🏠 Contas fixas',['home','water','power','internet','loans']],['basic','4. 🩺 Necessidades',['basic']],['leisure','5. 🎉 Lazer',['leisure']],['work','6. 💸 Outros',['otherCash']]];for(const [cls,title,keys] of groups){let group=document.createElement('div');group.className='fieldgroup '+cls;let target=group;if(cls==='home'){let head=document.createElement('h3');head.className='fixedHeading';let t=document.createElement('span');t.textContent=title;let total=document.createElement('strong');total.id='fixedTotal';total.textContent=money(keys.reduce((v,k)=>v+num(m.actual[k]),0));head.append(t,total);group.append(head);}else{let head=document.createElement('h3');head.textContent=title;group.append(head);}{let head=document.createElement('div');head.className='goal-head';for(const txt of ['','Meta R$',cls==='in'?'Recebi R$':cls==='save'?'Guardei R$':'Gastei R$']){let span=document.createElement('span');span.textContent=txt;head.append(span);}target.append(head);}for(const [k,label] of defs)if(keys.includes(k)){target.append(goalRow(k,k==='investment'?'Guardado':k==='card'?'Fatura total':k==='basic'?'Roupas, remédios':k==='leisure'?'Passeios, lazer':label));}if(cls==='save'){let p=document.createElement('p');p.className='expense-note';p.textContent='Só o que transferiu. Guarde se as contas essenciais couberem.';group.append(p);let warning=document.createElement('p');warning.id='saveWarning';group.append(warning);}if(['card','basic','leisure','work'].includes(cls)){let p=document.createElement('p');p.className='expense-note';p.textContent=cls==='card'?'Mercado, gasolina e todas as compras do cartão.':'Só gastos fora do cartão.';group.append(p);}area.append(group);}if(m.closed)for(const input of area.querySelectorAll('input'))input.disabled=true;updateGoals();updateDaily();}
 function updateGoals(){let m=activeMonth();for(const [k,,,type] of defs){if(type==='in')continue;let box=$('box-actual-'+k);if(box){let target=num(m.plan[k]),real=num(m.actual[k]);box.classList.toggle('over',target>0&&type!=='save'&&real>target);box.classList.toggle('met',target>0&&(type==='save'?real>=target:real<=target&&real>0));}}const w=$('saveWarning');if(w){if(m.closed){w.textContent='';return;}const a=calc(m.actual),p=calc(m.plan);const essential=defs.filter(d=>d[3]==='out'&&d[0]!=='leisure').reduce((s,[k])=>s+Math.max(num(m.actual[k]),num(m.plan[k])),0);const cap=Math.max(0,a.inc-essential-pendingBefore(currentIndex()));w.textContent=a.saved>cap?'Atenção: o valor guardado pode faltar para as contas.':p.saved>cap?'Meta ainda não cabe no dinheiro recebido.':'';}}
-function showView(view,scroll=true){const map={month:['monthPanel','rules'],year:['yearPanel','annualPanel'],card:['cardPanel'],work:['workPanel'],pots:['potsPanel'],settings:['settings','footer']};const active=map[view]||map.month;for(const id of Object.values(map).flat())$(id).hidden=!active.includes(id);for(const b of document.querySelectorAll('nav.bottom button')){const on=b.dataset.view===view;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}if(view==='card')renderCard();if(view==='work')renderWork();if(view==='month')renderFields();if(scroll)window.scrollTo({top:0,behavior:'instant'});}
+function showView(view,scroll=true){currentView=view;const map={month:['monthPanel','rules'],year:['yearPanel','annualPanel'],card:['cardPanel'],work:['workPanel'],pots:['potsPanel'],settings:['settings','footer']};const active=map[view]||map.month;for(const id of Object.values(map).flat())$(id).hidden=!active.includes(id);for(const b of document.querySelectorAll('nav.bottom button')){const on=b.dataset.view===view;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}if(view==='card')renderCard();if(view==='work')renderWork();if(view==='month')renderFields();if(scroll)window.scrollTo({top:0,behavior:'instant'});}
 for(const b of document.querySelectorAll('nav.bottom button'))b.onclick=()=>showView(b.dataset.view);
 function go(i){selected=i;render();}
 function button(txt,cls,fn){let b=document.createElement('button');b.type='button';b.className='btn '+cls;b.textContent=txt;b.addEventListener('click',fn);return b;}
@@ -261,5 +305,5 @@ $('demo').onclick=()=>{if(yearData().months.some(m=>sumPair(m.deposit)||sumPair(
 $('reset').onclick=()=>{if(!confirm('Apagar TODOS os dados do aplicativo, de todos os anos, incluindo a caixinha? Esta ação não pode ser desfeita sem uma cópia.'))return;resetAllData();$('file').value='';save();render();if(saveOK){showView('month');}else{alert('Não foi possível salvar a limpeza neste navegador.');}};$('export').onclick=()=>{let blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='dinheiro-na-mao-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};$('import').onclick=()=>$('file').click();$('file').onchange=async()=>{let f=$('file').files[0];if(!f)return;try{let raw=JSON.parse(await f.text());if(!raw||typeof raw.years!=='object'||!raw.years||Array.isArray(raw.years))throw Error('invalid');let imported=sanitize(raw);if(!Object.keys(imported.years).length)throw Error('invalid');if(confirm('Abrir esta cópia e substituir os dados atuais de todos os anos?')){state=imported;selected=0;save();render();}}catch{alert('Não foi possível abrir a cópia. Selecione um arquivo de backup válido.');}finally{$('file').value='';}};
 $('potsShortcut').onclick=()=>showView('pots');$('takePersonal').onclick=()=>takePot('personal');$('potClose').onclick=()=>{showView('month');$('closeBox').scrollIntoView({block:'center',behavior:'smooth'});};
 for(let i=0;i<12;i++){const o=document.createElement('option');o.value=String(i);o.textContent=names[i];$('cardMonth').append(o);}$('cardMonth').onchange=()=>go(Number($('cardMonth').value));
-for(let i=0;i<12;i++){const o=document.createElement('option');o.value=String(i);o.textContent=names[i];$('mainMonth').append(o);}$('mainMonth').onchange=()=>go(Number($('mainMonth').value));$('gear').onclick=()=>showView('settings');$('copyGoals').onclick=()=>{const m=activeMonth();if(m.closed||selected===11)return;if(!confirm('Repetir as metas deste mês nos próximos meses abertos? Os valores reais não serão alterados.'))return;for(let i=selected+1;i<12;i++){let t=yearData().months[i];if(!t.closed){t.plan={...m.plan};t.cardTarget=0;t.planned=true;}}save();update();alert('Metas copiadas.');};for(let i=0;i<12;i++){const o=document.createElement('option');o.value=String(i);o.textContent=names[i];$('workMonth').append(o);}$('workMonth').onchange=()=>go(Number($('workMonth').value));render();save();showView('month',false);
+for(let i=0;i<12;i++){const o=document.createElement('option');o.value=String(i);o.textContent=names[i];$('mainMonth').append(o);}$('mainMonth').onchange=()=>go(Number($('mainMonth').value));$('gear').onclick=()=>showView('settings');$('copyGoals').onclick=()=>{const m=activeMonth();if(m.closed||selected===11)return;if(!confirm('Repetir as metas deste mês nos próximos meses abertos? Os valores reais não serão alterados.'))return;for(let i=selected+1;i<12;i++){let t=yearData().months[i];if(!t.closed){t.plan={...m.plan};t.cardTarget=0;t.planned=true;}}save();update();alert('Metas copiadas.');};for(let i=0;i<12;i++){const o=document.createElement('option');o.value=String(i);o.textContent=names[i];$('workMonth').append(o);}$('workMonth').onchange=()=>go(Number($('workMonth').value));const restoredView=restoreUpdateView();render();save();showView(restoredView,false);startAutoUpdate();
 </script></body></html>
