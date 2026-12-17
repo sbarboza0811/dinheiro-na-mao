@@ -334,7 +334,7 @@ function startAutoUpdate(){
 const KEY='dinheiro-na-mao-v1', DEMO_KEY='dinheiro-na-mao-demo-session', DEMO_VERSION=4;
 const names=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const short=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
-const categories=[['fixed','Compromissos fixos','Casa, carro, água, luz, internet e telefone'],['basic','Essenciais','Mercado, combustível, saúde e higiene'],['work','Trabalho','Materiais, ferramentas e despesas da obra'],['loans','Dívidas','Empréstimos, juros e renegociações'],['leisure','Lazer e desejos','Passeios, restaurantes e compras não essenciais']];
+const categories=[['fixed','Compromissos fixos','Casa, carro, água, luz, internet e telefone'],['basic','Essenciais','Mercado, combustível, saúde e higiene'],['work','Trabalho','Materiais, ferramentas e despesas da obra'],['loans','Empréstimos','Parcelas de empréstimos e financiamentos não incluídos nos compromissos fixos'],['leisure','Lazer e desejos','Passeios, restaurantes e compras não essenciais']];
 const defs=[['salary','Salário fixo','','in'],['jobs','Empreitadas','','in'],['legacyIncome','Recebimentos antigos','','in'],['investment','Guardar / investir','','save'],['card','Fatura do cartão','','out'],...categories.map(([k,label])=>[k,label,'','out']),['otherCash','Gastos antigos sem categoria','','out']];
 const emptyParts=()=>Object.fromEntries(categories.map(([k])=>[k,0]));
 function partsTotal(p){return round(categories.reduce((s,[k])=>s+num(p?.[k]),0));}
