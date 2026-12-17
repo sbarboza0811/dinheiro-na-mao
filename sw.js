@@ -1,0 +1,5 @@
+const CACHE='dinheiro-na-mao-offline-v1';
+const HOME=new URL('./',self.registration.scope).href;
+self.addEventListener('install',event=>{event.waitUntil((async()=>{const cache=await caches.open(CACHE);const r=await fetch(HOME,{cache:'reload'});if(!r.ok)throw Error('App indisponível');await cache.put(HOME,r);await self.skipWaiting();})());});
+self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys()){if(key.startsWith('dinheiro-na-mao-offline-')&&key!==CACHE)await caches.delete(key);}await self.clients.claim();})()));
+self.addEventListener('fetch',event=>{const req=event.request;if(req.method!=='GET'||req.mode!=='navigate')return;const url=new URL(req.url);if(url.origin!==self.location.origin||!url.href.startsWith(self.registration.scope))return;event.respondWith((async()=>{try{const response=await fetch(req);if(response.ok){try{const cache=await caches.open(CACHE);await cache.put(HOME,response.clone());}catch{}}return response;}catch(error){const cached=await caches.match(HOME);if(cached)return cached;throw error;}})());});
