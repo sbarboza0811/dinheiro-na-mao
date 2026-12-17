@@ -329,6 +329,21 @@ header .theme-toggle svg{width:21px;height:21px;stroke:currentColor;fill:none;st
 #copyPreviousGoals{margin:10px 0 4px}#copyPreviousGoals[hidden],#previousGoalsHint[hidden]{display:none!important}#copyPreviousGoals:disabled{opacity:.55;cursor:not-allowed}#previousGoalsHint{margin:3px 0 8px}
 .forecast{background:#f0f6ff;border:1px solid #dce7f9;border-radius:15px;padding:13px;margin:12px 0;color:#253b61}.forecast h3{font-size:15px;margin:0;color:inherit}.forecast-tag{font-size:10px;color:var(--muted);white-space:nowrap}.forecast-line{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid #dce7f9;font-size:13px}.forecast-line span{min-width:0}.forecast-line strong{font-size:15px;text-align:right;white-space:nowrap}.forecast-line small{display:block;color:var(--muted);font-size:11px;margin-top:3px;line-height:1.4}.forecast-result{border-radius:11px;padding:12px;margin:10px 0 2px;background:#dff5e9;display:flex;flex-direction:column;gap:4px;font-size:13px}.forecast-result strong{font-size:28px;letter-spacing:-.5px}.forecast-result[data-tone="neg"]{background:#ffebee}.forecast-result[data-tone="neutral"]{background:#e5ecf8}.forecast .btn{width:100%;margin-top:7px}.forecast[hidden],.forecast [hidden]{display:none!important}.forecast #forecastNote{margin-top:9px;font-size:11px}
 [data-theme="dark"] .forecast{background:#202f45;color:#e1eaf9;border-color:#354963}[data-theme="dark"] .forecast-line{border-color:var(--line)}[data-theme="dark"] .forecast-result{background:#17382f}[data-theme="dark"] .forecast-result[data-tone="neg"]{background:#402932}[data-theme="dark"] .forecast-result[data-tone="neutral"]{background:#28364a}
+
+/* Prevent light input surfaces from overriding dark mode in goal/actual rows. */
+[data-theme="dark"] .goal-row .money.goal,[data-theme="dark"] .goal-row .money.real{background:var(--input);border-color:var(--line)}
+[data-theme="dark"] .goal-row .money.goal input,[data-theme="dark"] .goal-row .money.real input{color:#edf2fa}
+[data-theme="dark"] .goal-row .money.over{background:#402932;border-color:#ad6070}
+[data-theme="dark"] .goal-row .money.met{background:#19382f;border-color:#487f69}
+[data-theme="dark"] .matrix-row .money.goal:not(.matrix-card),[data-theme="dark"] .matrix-row .money.real:not(.matrix-card){background:#1c3933;border-color:#355c50}
+[data-theme="dark"] .matrix-row .money.over:not(.matrix-card){border-color:#ad6070}
+[data-theme="dark"] .matrix-row .money.met:not(.matrix-card){border-color:#75dcb0}
+[data-theme="dark"] .money input{background:transparent;color:#edf2fa;color-scheme:dark}
+[data-theme="dark"] .money input:-webkit-autofill{-webkit-text-fill-color:#edf2fa;box-shadow:0 0 0 1000px #222e40 inset}
+[data-theme="dark"] .expense-note,[data-theme="dark"] .goal-head{color:var(--muted)}
+[data-theme="dark"] #fields .actual-day-result strong{color:var(--blue)}
+[data-theme="dark"] #saveWarning{color:var(--red)}
+[data-theme="dark"] #exitDemo{background:#203b34;color:#9de8c5;border-color:#487360}
 </style></head>
 <body><header><div class="row"><div><h1>💰 Dinheiro na Mão</h1></div><div class="header-actions"><button type="button" id="installApp" class="install-app" hidden><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Instalar app</button><button type="button" id="themeToggle" class="theme-toggle" aria-label="Alternar tema" title="Alternar tema"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 13.3A9 9 0 1 1 10.7 3.1a7 7 0 0 0 10.2 10.2Z"/></svg></button><button type="button" id="gear" class="gear" aria-label="Ajustes">⚙</button></div></div><div class="year-switch" aria-label="Selecionar mês e ano"><button type="button" id="prevPeriod" aria-label="Mês anterior">‹</button><button type="button" id="periodText" aria-label="Escolher mês e ano"></button><button type="button" id="nextPeriod" aria-label="Próximo mês">›</button></div><div id="periodPicker" hidden><select id="periodMonth" aria-label="Mês"></select><select id="year" aria-label="Ano"></select></div></header>
 <main><div id="demoBanner" hidden><strong>Modo de exemplo</strong><button type="button" id="exitDemo">Voltar aos meus dados</button></div>
